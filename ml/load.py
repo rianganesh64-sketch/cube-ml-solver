@@ -37,19 +37,8 @@ class CustomDataset(Dataset):
         return state, label
 
 
-# batch_size = 256
+training_data_set = CustomDataset(states_path, labels_path, indices=training_set)
+training_loader = DataLoader(training_data_set, batch_size=256, shuffle=True)
 
-
-
-# def load_data(batch_size):
-    
-#     states_list = []
-#     labels_list = []
-#     for i in range(batch_size):
-#         state = mmap_states[indexes[i]]
-#         states_list.append(state)
-#         label = mmap_labels[indexes[i]]
-#         labels_list.append(label)
-#     return states_list, labels_list
-
-# print(load_data(1))
+validation_data_set = CustomDataset(states_path, labels_path, indices=validation_set)
+validation_loader = DataLoader(validation_data_set, batch_size=256, shuffle=False)
