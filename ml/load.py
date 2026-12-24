@@ -1,10 +1,11 @@
 import numpy as np
 import torch
 from torch.utils.data import Dataset, DataLoader
+import torch.nn.functional as F
 import random
 
 
-#remeber, spend first 900,000,000 shuffled scrambes for training, and the remain 100,000 exclusively for validation (to prevent overfitting) and have proper verification
+#remeber, spend first 900,000 shuffled scrambes for training, and the remain 100,000 exclusively for validation (to prevent overfitting) and have proper verification
 indices = range(1_000_000)
 master_pool = list(range(1_000_000))
 random.shuffle(master_pool)
@@ -19,7 +20,7 @@ class CustomDataset(Dataset):
         self.states = np.load(states_path, mmap_mode="r")
         self.labels = np.load(labels_path, mmap_mode="r")
         if len(self.states) != len(self.labels):
-            raise ValueError(f"Lists are not the same length. states: {self.states.len()}, labels: {self.labels.len()}")
+            raise ValueError(f"Lists are not the same length. states: {len(self.states)}, labels: {len(self.labels)}")
 
         if indices is not None:
             self.indices = indices
@@ -34,7 +35,11 @@ class CustomDataset(Dataset):
         state = self.states[global_index]
         label = self.labels[global_index]
 
-        return state, label
+        state_tensor = torch.tensor(state, dtype=torch.long)
+        state_one_hot = F.one_hot(state_tensor, num_classes=6).to(torch.float32) #this can be later optimized by coverting it in bulk instead of for each scramble
+        label_tensor = torch.tensor(label, dtype=torch.float32)
+
+        return state_one_hot, label_tensor
 
 
 training_data_set = CustomDataset(states_path, labels_path, indices=training_set)
@@ -42,3 +47,5 @@ training_loader = DataLoader(training_data_set, batch_size=256, shuffle=True)
 
 validation_data_set = CustomDataset(states_path, labels_path, indices=validation_set)
 validation_loader = DataLoader(validation_data_set, batch_size=256, shuffle=False)
+
+

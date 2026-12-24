@@ -5,7 +5,7 @@ import time
 
 
 
-def generate_data(max_depth, num_of_each):
+def generate_data(max_depth, num_of_each): #paper has a uniform distribution of states, trying first, maybe worth experimenting adding more states for longer scrambles?
     states_list = []
     labels_list = []
     start_time = time.perf_counter()
