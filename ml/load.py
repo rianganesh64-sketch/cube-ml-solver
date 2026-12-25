@@ -3,12 +3,15 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 import torch.nn.functional as F
 import random
+import torch.nn as nn
+from value_network import ValueNetwork
+
 
 
 #remeber, spend first 900,000 shuffled scrambes for training, and the remain 100,000 exclusively for validation (to prevent overfitting) and have proper verification
-indices = range(1_000_000)
+#indices = range(1_000_000)
 master_pool = list(range(1_000_000))
-random.shuffle(master_pool)
+random.Random(42).shuffle(master_pool) #adding a seed for more consistent testing
 training_set = master_pool[0:900_000]
 validation_set = master_pool[900_000:]
 
@@ -47,5 +50,7 @@ training_loader = DataLoader(training_data_set, batch_size=256, shuffle=True)
 
 validation_data_set = CustomDataset(states_path, labels_path, indices=validation_set)
 validation_loader = DataLoader(validation_data_set, batch_size=256, shuffle=False)
+
+
 
 

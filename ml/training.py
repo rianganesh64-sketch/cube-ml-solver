@@ -1,0 +1,140 @@
+#hope it works
+import torch
+import torch.nn as nn
+from value_network import ValueNetwork
+from load import training_loader, validation_loader
+import torch.optim as optim
+import time
+import matplotlib.pyplot as plt
+import json
+
+if torch.xpu.is_available():
+    device = torch.device("xpu")
+elif torch.cuda.is_available():
+    device = torch.device("cuda")
+else:
+    device = torch.device("cpu") #using cpu right now, run a smaller batch test to estimate time and determine
+
+model = ValueNetwork(
+    input_dim=324,
+    hidden_dim=1024,
+    num_blocks=4,
+    output_dim=1,
+)
+model.to(device)
+
+optimizer = optim.AdamW(
+    model.parameters(),
+    lr = 1e-3,
+    betas = (0.9, 0.999),
+    eps = 1e-8,
+    weight_decay=1e-2,)
+
+criterion = nn.MSELoss() #mean squared error
+
+num_epochs = 5 #tune based on what performance looks like
+best_val_loss = float("inf")
+checkpoint_path = "best_value_network.pt"
+
+training_start = time.perf_counter()
+train_losses = []
+val_losses = []
+for epoch in range(1, num_epochs + 1):
+    epoch_start = time.perf_counter()
+
+    #Training Loop (90% of scrambles)
+    model.train() #setting to training mode
+    training_loss_sum = 0.0
+    train_batches = 0
+
+    for x_batch, y_batch in training_loader:
+        x_batch = x_batch.to(device, dtype=torch.float32)
+        target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
+
+        optimizer.zero_grad()
+        pred = model(x_batch) #making a prediction
+        loss = criterion(pred, target) #calculating loss with MSE
+        loss.backward() #propogating error signal backward, populates .grad for every trainable parameter
+        optimizer.step() #reads .grad values given from loss.backward() and adjusts weights with AdamW
+
+        training_loss_sum += loss.item()
+        train_batches += 1
+
+    avg_loss = training_loss_sum / max(train_batches, 1)
+    train_losses.append(avg_loss)
+
+    #Validation Loop (10% of scrambles)
+    model.eval() #setting to evaluation mode
+    val_loss_sum = 0.0
+    val_batches = 0
+
+    with torch.no_grad():
+        for x_batch, y_batch in validation_loader:
+            x_batch = x_batch.to(device, dtype=torch.float32)
+            target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
+
+            pred = model(x_batch)
+            val_loss = criterion(pred, target)
+            val_loss_sum += val_loss.item() #extracting value from tensor
+            val_batches += 1
+
+    avg_val_loss = val_loss_sum / max(val_batches, 1)
+    val_losses.append(avg_val_loss)
+    elapsed_time = time.perf_counter() - epoch_start
+
+    #printing out results:
+    print(f"Epoch: {epoch} out of {num_epochs}")
+    print(f"Training MSE: {avg_loss}")
+    print(f"Validation MSE: {avg_val_loss}")
+    print(f"Time: {elapsed_time}")
+
+    #Saving best checkpoint for future reference
+
+    if best_val_loss > avg_val_loss:
+        best_val_loss = avg_val_loss
+        torch.save(
+        {
+            "epoch": epoch,
+            "model_state_dict": model.state_dict(),
+            "optimizer_state_dict": optimizer.state_dict(),
+            "val_loss": avg_val_loss,
+            "train_loss": avg_loss,
+        },
+        checkpoint_path, #saving to the path
+    )
+        print(f"saved best checkpoint: epoch {epoch}, validation MSE: {best_val_loss}")
+
+
+#Saving both training loss and validation loss lists
+with open("training_loss.json", "w") as file:
+    json.dump(train_losses, file)
+with open("validation_loss.json", "w") as file:
+    json.dump(val_losses, file)
+
+
+
+
+end = time.perf_counter()
+
+
+print(f"Total Training Time: {end - training_start}")
+
+
+
+
+#displaying loss
+epochs = range(1, len(train_losses) + 1)
+plt.figure(figsize=(8, 4.5))
+plt.plot(epochs, train_losses, marker="o", label="Training MSE")
+plt.plot(epochs, val_losses, marker="s", label="Validation MSE")
+plt.xlabel("Epoch")
+plt.ylabel("MSE Loss")
+plt.title("ValueNetwork Loss Curve")
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.tight_layout()
+plt.savefig("loss_curve.png", dpi=150)
+
+
+
+    

@@ -55,11 +55,3 @@ class ResidualBlock(nn.Module):
         return self.act(x + self.main(x))
 
 
-# Assuming ValueNetwork and ResidualBlock are already defined above
-model = ValueNetwork(
-    input_dim=324,
-    hidden_dim=1024,
-    num_blocks=4,
-    output_dim=1,
-)
-
