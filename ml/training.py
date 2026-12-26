@@ -1,8 +1,10 @@
 #hope it works
 import torch
 import torch.nn as nn
-from value_network import ValueNetwork
-from load import training_loader, validation_loader
+from torch.utils.data import DataLoader
+from ml.data_generator import generate_data
+from ml.value_network import ValueNetwork
+from ml.load import validation_loader, CustomDataset
 import torch.optim as optim
 import time
 import matplotlib.pyplot as plt
@@ -33,15 +35,41 @@ optimizer = optim.AdamW(
 
 criterion = nn.MSELoss() #mean squared error
 
-num_epochs = 10 #tune based on what performance looks like
+end_epoch = 15 #tune based on what performance looks like
+train_batch_size = 256
+start_epoch = 1
+resume_from_checkpoint = True
+
+
 best_val_loss = float("inf")
 checkpoint_path = "best_value_network.pt"
+
 
 training_start = time.perf_counter()
 train_losses = []
 val_losses = []
-for epoch in range(1, num_epochs + 1):
+
+if resume_from_checkpoint:
+    ckpt = torch.load(checkpoint_path, map_location=device)
+    model.load_state_dict(ckpt["model_state_dict"])
+    optimizer.load_state_dict(ckpt["optimizer_state_dict"])
+
+    best_val_loss = ckpt.get("val_loss", float("inf"))
+    start_epoch = ckpt.get("epoch", 0) + 1
+
+    for param_group in optimizer.param_groups:
+        param_group["lr"] = 3e-4 #lowering learning rate when resuming
+
+if start_epoch > end_epoch:
+    print(f"Starting at epoch {start_epoch - 1}, increase end_epoch to run more")
+
+
+for epoch in range(start_epoch, end_epoch + 1):
     epoch_start = time.perf_counter()
+
+    states_array, labels_array = generate_data(max_depth=20, num_of_each=45000, save=False)
+    train_dataset = CustomDataset(states_array, labels_array)
+    training_loader = DataLoader(train_dataset, batch_size=train_batch_size, shuffle=True)
 
     #Training Loop (90% of scrambles)
     model.train() #setting to training mode
@@ -84,9 +112,9 @@ for epoch in range(1, num_epochs + 1):
     elapsed_time = time.perf_counter() - epoch_start
 
     #printing out results:
-    print(f"Epoch: {epoch} out of {num_epochs}")
-    print(f"Training MSE: {avg_loss}")
-    print(f"Validation MSE: {avg_val_loss}")
+    print(f"Epoch: {epoch} out of {end_epoch}")
+    print(f"Training MSE: {avg_loss}, turns: {avg_loss ** 0.5}")
+    print(f"Validation MSE: {avg_val_loss}, turns: {avg_val_loss ** 0.5}")
     print(f"Time: {elapsed_time}")
 
     #Saving best checkpoint for future reference
@@ -124,7 +152,7 @@ print(f"Total Training Time: {end - training_start}")
 
 
 #displaying loss
-epochs = range(1, len(train_losses) + 1)
+epochs = range(start_epoch, len(train_losses) + start_epoch)
 plt.figure(figsize=(8, 4.5))
 plt.plot(epochs, train_losses, marker="o", label="Training MSE")
 plt.plot(epochs, val_losses, marker="s", label="Validation MSE")
@@ -135,7 +163,3 @@ plt.legend()
 plt.grid(True, alpha=0.3)
 plt.tight_layout()
 plt.savefig("loss_curve.png", dpi=150)
-
-
-
-    

@@ -3,8 +3,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader
 import torch.nn.functional as F
 import random
-import torch.nn as nn
-from value_network import ValueNetwork
+from pathlib import Path
 
 
 
@@ -19,9 +18,17 @@ states_path = 'ml/data/states.npy'
 labels_path = 'ml/data/labels.npy'
 
 class CustomDataset(Dataset):
-    def __init__(self, states_path, labels_path, indices=None):
-        self.states = np.load(states_path, mmap_mode="r")
-        self.labels = np.load(labels_path, mmap_mode="r")
+    def __init__(self, states, labels, indices=None):
+        if isinstance(states, (str, Path)):
+            self.states = np.load(states, mmap_mode="r")
+        else:
+            self.states = states
+
+        if isinstance(labels, (str, Path)):
+            self.labels = np.load(labels, mmap_mode="r")
+        else:
+            self.labels = labels
+
         if len(self.states) != len(self.labels):
             raise ValueError(f"Lists are not the same length. states: {len(self.states)}, labels: {len(self.labels)}")
 
@@ -45,8 +52,8 @@ class CustomDataset(Dataset):
         return state_one_hot, label_tensor
 
 
-training_data_set = CustomDataset(states_path, labels_path, indices=training_set)
-training_loader = DataLoader(training_data_set, batch_size=256, shuffle=True)
+# training_data_set = CustomDataset(states_path, labels_path, indices=training_set)
+# training_loader = DataLoader(training_data_set, batch_size=256, shuffle=True)
 
 validation_data_set = CustomDataset(states_path, labels_path, indices=validation_set)
 validation_loader = DataLoader(validation_data_set, batch_size=256, shuffle=False)
