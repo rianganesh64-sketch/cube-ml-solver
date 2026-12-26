@@ -33,7 +33,7 @@ optimizer = optim.AdamW(
     eps=1e-8,
     weight_decay=1e-2,
 )
-torch.xpu.is_available():
+torch.xpu.is_available()
 
 criterion = nn.HuberLoss(delta=1.5)
 
