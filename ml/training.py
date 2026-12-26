@@ -15,6 +15,7 @@ elif torch.cuda.is_available():
 else:
     device = torch.device("cpu") #using cpu right now, run a smaller batch test to estimate time and determine
 
+
 model = ValueNetwork(
     input_dim=324,
     hidden_dim=1024,
@@ -32,7 +33,7 @@ optimizer = optim.AdamW(
 
 criterion = nn.MSELoss() #mean squared error
 
-num_epochs = 5 #tune based on what performance looks like
+num_epochs = 10 #tune based on what performance looks like
 best_val_loss = float("inf")
 checkpoint_path = "best_value_network.pt"
 
