@@ -150,6 +150,5 @@ def basic_render(cube_state):
                 print(cube_state[piece + 45])
             else:
                 print(cube_state[piece + 45], end=" ")
-        
-   
-print(scrambler(20))
+
+
