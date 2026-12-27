@@ -14,6 +14,10 @@ bucket_counts = {b: 0 for b in buckets}
 val_sq_err_sum = 0.0
 val_samples = 0
 
+all_preds = []
+all_targets = []
+all_depths = []
+
 model = ValueNetwork(
     input_dim=324,
     hidden_dim=1024,
@@ -29,28 +33,33 @@ with torch.no_grad():
     start_time = time.perf_counter()
     for x_batch, y_batch in validation_loader:
         x_batch = x_batch.to(device, dtype=torch.float32)
-        target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
+        pred = model(x_batch).squeeze(-1).cpu()
+        target = y_batch.float().cpu()
 
-        pred = model(x_batch)
-        sq_err = (pred - target).pow(2).squeeze(-1)
+        all_preds.append(pred)
+        all_targets.append(target)
+        all_depths.append(y_batch.long().cpu())
 
-        val_sq_err_sum += sq_err.sum().item()
-        val_samples += target.size(0)
+    preds = torch.cat(all_preds)
+    targets = torch.cat(all_targets)
+    depths = torch.cat(all_depths)
 
-        depths = y_batch.to(x_batch.device)
-        for low, high in buckets:
-            mask = (depths >= low) & (depths <= high)
-            if mask.any():
-                buckets_sq_err[(low, high)] += sq_err[mask].sum().item()
-                bucket_counts[(low, high)] += int(mask.sum().item())
+    for low, high in buckets:
+        mask = (depths >= low) & (depths <= high)
+        n = mask.sum().item()
+        if n == 0:
+            continue
+        b_preds = preds[mask]
+        b_targets = targets[mask]
+        b_mse = (b_preds - b_targets).pow(2).mean().item()
+        b_turns = b_mse ** 0.5
+        mean_pred = b_preds.mean().item()
+        mean_label = b_targets.mean().item()
+        bias = (b_preds - b_targets).mean().item()
 
-overall_mse = val_sq_err_sum / max(val_samples, 1)
-print(f"Overall Val MSE: {overall_mse}, turns: {overall_mse ** 0.5}")
+        print(f"Depths {low:2d}--{high:2d} (n={n:5d})")
+        print(f"MSE = {b_mse}, turns = {b_turns}")
+        print(f"mean_pred = {mean_pred}, mean_label = {mean_label}, bias = {bias}")
 
-for low, high in buckets:
-    n = bucket_counts[(low, high)]
-    if n > 0:
-        b_mse = buckets_sq_err[(low, high)] / n
-        print(f"Depths {low:2d}--{high:2d} (n={n}): MSE = {b_mse}, turns={b_mse **0.5}")
 
 print(f"Total Time: {time.perf_counter() - start_time}")

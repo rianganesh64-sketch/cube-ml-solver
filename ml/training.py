@@ -128,7 +128,7 @@ for epoch in range(start_epoch, end_epoch + 1):
         train_samples += batch_n
         batch_count += 1
 
-        if (batch_count % 100 == 0):
+        if (batch_count % 250 == 0):
             sync_target_network(model, target_model)
 
 
