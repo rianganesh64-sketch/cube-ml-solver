@@ -1,6 +1,7 @@
 import numpy as np
 import random as rand
 from sim.turns import U, U_prime, U2, D, D_prime, D2, R, R_prime, R2, L, L_prime, L2, F, F_prime, F2, B, B2, B_prime
+import torch
 #To run, cd .. followed by python -m sim.cube_env
 
 #Color Scheme Ordering: Indices 0 - 8 represent White, 9 - 17 is green, 18-26 is red, 27-35 is blue, 36-44 is orange, 45 - 53 is yellow
@@ -152,3 +153,44 @@ def basic_render(cube_state):
                 print(cube_state[piece + 45], end=" ")
 
 
+
+MOVE_ORDER = [
+    "U", "U'", "U2", "D", "D'", "D2", "L", "L'", "L2", "R", "R'", "R2", "F", "F'", "F2", "B", "B'", "B2",
+    ]
+
+
+SOLVED_54 = torch.tensor(
+    [i // 9 for i in range(54)], dtype=torch.long
+)
+
+def _one_hot_54_to_324(states_54: torch.Tensor, device, dtype) -> torch.Tensor:
+    #(N, 54) -> (N, 324)
+    one_hot = torch.nn.functional.one_hot(states_54.to(dtype=torch.long), num_classes=6)
+    return one_hot.reshape(states_54.size(0), 324).to(device=device, dtype=dtype)
+
+def _324_to_54_np(x_324: torch.Tensor) -> np.ndarray:
+    #(N, 324) -> (N, 54) numpy int array
+    return x_324.detach().cpu().reshape(x_324.size(0), 54, 6).argmax(dim=-1).numpy()
+
+def apply_all_moves_batch(x_batch: torch.Tensor) -> torch.Tensor:
+    #Returns (N * 18, 324) float tensor, all moves in qtm applied (18, including x2)
+    device = x_batch.device
+    dtype = x_batch.dtype
+    states_np = _324_to_54_np(x_batch)
+    batch_size = states_np.shape[0]
+
+    next_states = []
+    for b in range(batch_size):
+        base_state = states_np[b]
+        for move_name in MOVE_ORDER:
+            moved = step(base_state.copy(), move_name) #applying move
+            next_states.append(moved)
+    next_54 = torch.from_numpy(np.stack(next_states, axis=0))
+    return _one_hot_54_to_324(next_54, device=device, dtype=dtype)
+
+def is_solved_batch(next_x: torch.Tensor) -> torch.Tensor:
+    #checks if matches with solved tensor, returns (N,) bool tensor on next_x.device
+    states_54 = next_x.reshape(next_x.size(0), 54, 6).argmax(dim=-1).cpu()
+    solved_ref = SOLVED_54.unsqueeze(0).expand_as(states_54)
+    matched = (states_54 == solved_ref).all(dim=-1)
+    return matched.to(device=next_x.device)

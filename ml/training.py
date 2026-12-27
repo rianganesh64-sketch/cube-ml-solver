@@ -8,6 +8,8 @@ from torch.utils.data import DataLoader
 from ml.data_generator import generate_data
 from ml.load import CustomDataset, validation_loader
 from ml.value_network import ValueNetwork
+import copy
+from sim.cube_env import apply_all_moves_batch, is_solved_batch
 
 
 if torch.xpu.is_available():
@@ -26,6 +28,15 @@ model = ValueNetwork(
 ).to(device)
 
 
+#Implementing Bellman to assess neighbors
+target_model = copy.deepcopy(model).to(device)
+target_model.eval()
+
+def sync_target_network(live_model, target_net):
+    target_net.load_state_dict(live_model.state_dict())
+    target_net.eval()
+
+
 optimizer = optim.AdamW(
     model.parameters(),
     lr=1e-3,
@@ -38,18 +49,19 @@ torch.xpu.is_available()
 criterion = nn.HuberLoss(delta=1.5)
 
 
-end_epoch = 20
+end_epoch = 21
 train_batch_size = 256
 start_epoch = 1
 resume_from_checkpoint = True
 
 
 best_val_loss = float("inf")
-checkpoint_path = "best_value_network.pt"
+best_checkpoint_path = "best_value_network.pt"
+recent_checkpoint_path = "recent_value_network.pt"
 
 
 if resume_from_checkpoint:
-    ckpt = torch.load(checkpoint_path, map_location=device)
+    ckpt = torch.load(best_checkpoint_path, map_location=device)
     model.load_state_dict(ckpt["model_state_dict"])
     optimizer.load_state_dict(ckpt["optimizer_state_dict"])
     start_epoch = ckpt.get("epoch", 0) + 1
@@ -63,6 +75,8 @@ if resume_from_checkpoint:
 
 if start_epoch > end_epoch:
     print(f"Starting at epoch {start_epoch}, increase end_epoch to run more")
+
+sync_target_network(model, target_model)
 
 
 training_start = time.perf_counter()
@@ -84,21 +98,41 @@ for epoch in range(start_epoch, end_epoch + 1):
     train_huber_sum = 0.0
     train_sq_err_sum = 0.0
     train_samples = 0
+    batch_count = 0
+    NUM_MOVES = 18
 
     for x_batch, y_batch in training_loader:
         x_batch = x_batch.to(device, dtype=torch.float32)
         target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
 
+        with torch.no_grad():
+            next_x = apply_all_moves_batch(x_batch).to(device, dtype=torch.float32)
+            next_vals = target_model(next_x).squeeze(-1)
+
+            solved_mask = is_solved_batch(next_x).to(device)
+            next_vals = torch.where(solved_mask, torch.zeros_like(next_vals), next_vals)
+
+            min_next_val, _ = next_vals.view(x_batch.size(0), NUM_MOVES).min(dim=1, keepdim=True)
+            bellman_target = 1.0 + min_next_val
+
+        model.train()
         optimizer.zero_grad()
         pred = model(x_batch)
-        loss = criterion(pred, target)
+        loss = criterion(pred, bellman_target)
         loss.backward()
         optimizer.step()
 
         batch_n = target.size(0)
         train_huber_sum += loss.item() * batch_n
-        train_sq_err_sum += (pred.detach() - target).pow(2).sum().item()
+        train_sq_err_sum += (pred.detach() - bellman_target).pow(2).sum().item()
         train_samples += batch_n
+        batch_count += 1
+
+        if (batch_count % 100 == 0):
+            sync_target_network(model, target_model)
+
+
+        
 
 
     avg_train_huber = train_huber_sum / max(train_samples, 1)
@@ -151,15 +185,32 @@ for epoch in range(start_epoch, end_epoch + 1):
             {
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
+                "target_model_state_dict": target_model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "val_loss": avg_val_huber,
                 "val_mse": avg_val_mse,
                 "train_loss": avg_train_huber,
                 "train_mse": avg_train_mse,
             },
-            checkpoint_path,
+            best_checkpoint_path,
         )
         print(f"saved best checkpoint: epoch {epoch}, validation huber: {best_val_loss}")
+    else:
+        torch.save(
+            {
+                "epoch": epoch,
+                "model_state_dict": model.state_dict(),
+                "target_model_state_dict": target_model.state_dict(),
+                "optimizer_state_dict": optimizer.state_dict(),
+                "val_loss": avg_val_huber,
+                "val_mse": avg_val_mse,
+                "train_loss": avg_train_huber,
+                "train_mse": avg_train_mse,
+            },
+            recent_checkpoint_path,
+        )
+        print(f"saved most recent checkpoint: epoch {epoch}, validation huber: {avg_val_huber}")
+        
 
 
 with open("training_loss.json", "w") as file:
