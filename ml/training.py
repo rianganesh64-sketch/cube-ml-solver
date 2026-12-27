@@ -49,7 +49,7 @@ torch.xpu.is_available()
 criterion = nn.HuberLoss(delta=1.5)
 
 
-end_epoch = 21
+end_epoch = 31
 train_batch_size = 256
 start_epoch = 1
 resume_from_checkpoint = True
@@ -145,11 +145,13 @@ for epoch in range(start_epoch, end_epoch + 1):
     val_huber_sum = 0.0
     val_sq_err_sum = 0.0
     val_samples = 0
+    val_bias_sum = 0.0
 
 
     with torch.no_grad():
         for x_batch, y_batch in validation_loader:
             x_batch = x_batch.to(device, dtype=torch.float32)
+            target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
             target = y_batch.unsqueeze(-1).to(device, dtype=torch.float32)
 
 
@@ -160,11 +162,13 @@ for epoch in range(start_epoch, end_epoch + 1):
             batch_n = target.size(0)
             val_huber_sum += val_loss.item() * batch_n
             val_sq_err_sum += (pred - target).pow(2).sum().item()
+            val_bias_sum += (pred - target).sum().item()
             val_samples += batch_n
 
 
     avg_val_huber = val_huber_sum / max(val_samples, 1)
     avg_val_mse = val_sq_err_sum / max(val_samples, 1)
+    average_val_bias = val_bias_sum / max(val_samples, 1)
     val_turns = avg_val_mse ** 0.5
 
 
@@ -176,6 +180,7 @@ for epoch in range(start_epoch, end_epoch + 1):
     print(f"Epoch: {epoch} out of {end_epoch}")
     print(f"Training MSE: {avg_train_mse}, turns: {train_turns}, huber: {avg_train_huber}")
     print(f"Validation MSE: {avg_val_mse}, turns: {val_turns}, huber: {avg_val_huber}")
+    print(f"Bias: {average_val_bias}")
     print(f"Time: {elapsed_time}")
 
 

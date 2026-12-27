@@ -25,7 +25,7 @@ model = ValueNetwork(
     output_dim=1,
 ).to(device)
 
-ckpt = torch.load("best_value_network.pt", map_location=device)
+ckpt = torch.load("recent_value_network.pt", map_location=device)
 model.load_state_dict(ckpt["model_state_dict"])
 model.eval()
 
