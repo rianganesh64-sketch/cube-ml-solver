@@ -33,12 +33,12 @@ def weighted_astar_solve(
         start_time = time.perf_counter()
         model.eval()
 
-        if start_state.dim() == 1: #checking if 1d tensor
+        if start_state.dim() == 1:  # checking if 1d tensor
             x_zero = start_state.unsqueeze(0)
         else:
-            x_zero = x_zero.to(device=device, dtype=torch.float.32)
+            x_zero = start_state
 
-        x_zero = x_zero.to(device=device, dtype=torch.float.32)
+        x_zero = x_zero.to(device=device, dtype=torch.float32)
 
         if is_solved_batch(x_zero)[0].item():
              return {
@@ -106,5 +106,8 @@ def weighted_astar_solve(
             "expanded": expanded,
             "elapsed_sec": time.perf_counter() - start_time,
         }
-                  
+
+
+
+
         
