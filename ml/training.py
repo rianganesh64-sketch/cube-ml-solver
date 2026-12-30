@@ -49,7 +49,7 @@ torch.xpu.is_available()
 criterion = nn.HuberLoss(delta=1.5)
 
 
-end_epoch = 31
+end_epoch = 61
 train_batch_size = 256
 start_epoch = 1
 resume_from_checkpoint = True
